@@ -123,7 +123,7 @@ function setPlan(p){plans[planKey()]=p;try{localStorage.setItem("sgplan",JSON.st
 const card=(r,btns)=>`<section><b>${esc(r.course)}</b> <small>${esc(r.date.slice(0,10))}, ${sg(r).score} shots, ${r.holes.length} holes${r.wind?", wind "+esc(r.wind.toLowerCase()):""}</small>${btns}</section>`;
 function home(){
  const back=`<button data-a="home">‹ Home</button>`;
- if(screen=="menu")return`<div class="menu"><button class="go" data-a="screen" data-v="play">⛳ Play golf</button><button data-a="screen" data-v="rounds">📋 Rounds</button><button data-a="screen" data-v="stats">📊 View stats</button><button data-a="screen" data-v="preview">🗺️ Preview course</button><small>Version 2</small></div>`;
+ if(screen=="menu")return`<div class="menu"><button class="go" data-a="screen" data-v="play">⛳ Play golf</button><button data-a="screen" data-v="rounds">📋 Rounds</button><button data-a="screen" data-v="stats">📊 View stats</button><button data-a="screen" data-v="preview">🗺️ Preview course</button><small>Version 4</small></div>`;
  if(screen=="preview")return preview();
  if(screen=="rounds"){const l=played();return back+`<h2>Rounds</h2>`+(l.length?l.map(r=>{const x=sg(r),par=r.holes.reduce((n,h)=>n+h.par,0);return`<section><button class="go" style="width:100%;text-align:left" data-a="review" data-id="${r.id}">${esc(r.date.slice(0,10))} · ${esc(r.course)}<br>${x.score} (${fmt(x.score-par).replace(".0","")}) · ${x.n} holes · SG ${fmt(x.t.reduce((a,b)=>a+b))} ›</button></section>`}).join(""):"<p>Rounds appear here after you finish a hole.</p>")}
  const all=rounds.filter(r=>r.holes.length||r.draft).sort((a,b)=>b.date.localeCompare(a.date));
@@ -174,12 +174,25 @@ function statsPage(back){const list=played().slice(0,range),all=shots(list),hole
  const par=sum(holes.map(h=>h.par)),score=sum(list.map(r=>sg(r).score));
  return top+`<section><div class="big">${fmt(sum(p))}</div><small>Strokes gained per 18 against a PGA Tour baseline</small>${table(["Holes","To par per 18","Fairways","Putts per 18"],[[n,fmt((score-par)/n*18),pct(fw.filter(hit).length,fw.length)+"%",(putts.length/n*18).toFixed(1)]])}</section>`+
   [["drive","Driving"],["app","Approach"],["short","Short game"],["putt","Putting"]].map(([k,l],i)=>`<button style="display:block;width:100%;text-align:left;margin:.5rem 0" data-a="sub" data-v="${k}"><b>${l} ${fmt(p[i])}</b> ›</button>`).join("")+chart("Where shots are won and lost",CATS.map((c,i)=>[c,p[i],fmt(p[i])]),1)+trend("Total strokes gained per 18",list,r=>sum(sg(r).t)/r.holes.length*18)+`<button data-a="stats">Clubs and full stats</button>`+restore}
-function preview(){const p=plan(),legs=p.slice(1).map((q,i)=>Math.round(Math.hypot(...YD(p[i],q)))),c=C[pl.l],par=c.par[pl.n-1];
+let tees={},ptee="Yellow",placing=null,note="";
+try{tees=JSON.parse(localStorage.getItem("sgtees"))||{}}catch(e){}
+function setTee(c,ll){(tees[planKey()]=tees[planKey()]||{})[c]=ll;try{localStorage.setItem("sgtees",JSON.stringify(tees))}catch(e){note="Couldn’t save that tee."}}
+function landing(key,a,g){const t=tees[key]||{};if(t.L)return t.L;
+ const par=+C[key.slice(0,-1)].par[key.slice(-1)-1],D=Math.hypot(...YD(a,g)),out=[];if(par<4)return out;
+ const drive=mean(shots(played()).filter(o=>o.s.club=="Driver"&&o.len!==null).map(o=>o.len))||220,at=d=>[a[0]+(g[0]-a[0])*d/D,a[1]+(g[1]-a[1])*d/D];
+ if(D>drive+30)out.push(at(drive));if(par>4&&D>drive+220)out.push(at(drive+190));return out}
+function path(key,c){const t=tees[key]||{},a=t[c]||t.Yellow||t.White,p=plans[key]||[],g=t.Green||p[p.length-1];
+ if(a&&g)return[a,...landing(key,a,g),g];return a?[a]:t.Green?[t.Green]:p}
+function preview(){const p=path(planKey(),ptee),t=tees[planKey()]||{},green=t.Green||plan()[plan().length-1],legs=p.slice(1).map((q,i)=>Math.round(Math.hypot(...YD(p[i],q)))),c=C[pl.l],par=c.par[pl.n-1];
  return`<div id="nav"><select id="ploop">${Object.keys(C).map(l=>`<option ${l==pl.l?"selected":""}>${l}</option>`).join("")}</select><select id="phole">${Array.from({length:9},(_,i)=>`<option value="${i+1}" ${i+1==pl.n?"selected":""}>Hole ${i+1}</option>`).join("")}</select></div>
- <section id="info">Par ${par} · Yellow ${c.Yellow[pl.n-1]} yd · White ${c.White[pl.n-1]} yd<br>${legs.length?`<b>${legs.join(" + ")} = ${legs.reduce((a,b)=>a+b)} yd</b>${legs.length>1?` · start to end direct ${Math.round(Math.hypot(...YD(p[0],p[p.length-1])))} yd`:""}`:"Tap the tee, then each landing spot and the green."}</section>
- <nav id="bar"><button data-a="home"><b>🏠</b>Home</button><button data-a="pundo"><b>↩️</b>Undo</button><button data-a="pline"><b>⬆️</b>Line up</button><button data-a="pclear"><b>🗑️</b>Clear</button></nav>`}
-function courseView(){const p=plan();if(!map)return;if(orient(ends(pl.l,pl.n)))return;if(p.length)map.fitBounds(p,{maxZoom:18,padding:[60,60]});else map.setView([50.737,-1.652],16)}
-function drawPlan(){const p=plan();p.forEach((q,i)=>L.marker(q,{draggable:true,icon:L.divIcon({className:"",iconSize:[22,22],html:`<div style="width:22px;height:22px;border-radius:50%;background:${i?"#f2c230":"#fff"};border:2px solid #14301f"></div>`})}).on("dragend",e=>{const n=plan().slice();n[i]=xy(e.target.getLatLng());setPlan(n);draw()}).addTo(layer));
+ <section id="info">Par ${par} · card: Yellow ${c.Yellow[pl.n-1]} yd, White ${c.White[pl.n-1]} yd<div class="row">${["Yellow","White"].map(k=>`<button data-a="ptee" data-v="${k}" aria-pressed="${placing==k}">${k=="White"?"⚪":"🟡"} ${k} tee</button>`).join("")}<button data-a="pgreen" aria-pressed="${placing=="Green"}">⛳ Green</button></div>${green?["Yellow","White"].filter(k=>t[k]).map(k=>`${k} tee to green: ${Math.round(Math.hypot(...YD(t[k],green)))} yd<br>`).join(""):""}${note?`<b>${note}</b><br>`:""}${legs.length?`<b>${legs.join(" + ")} = ${legs.reduce((a,b)=>a+b)} yd</b>${legs.length>1?` · start to end direct ${Math.round(Math.hypot(...YD(p[0],p[p.length-1])))} yd`:""}`:"Set the two tees and the middle of the green. Landing spots are added for you."}</section>
+ <nav id="bar"><button data-a="home"><b>🏠</b>Home</button><button data-a="pline"><b>⬆️</b>Line up</button><button data-a="pclear"><b>🗑️</b>Clear</button></nav>`}
+function courseView(){const p=path(planKey(),ptee);if(!map)return;if(orient(ends(pl.l,pl.n,ptee)))return;if(p.length)map.fitBounds(p,{maxZoom:18,padding:[60,60]});else map.setView([50.737,-1.652],16)}
+function drawPlan(){const p=path(planKey(),ptee),t=tees[planKey()]||{},off=plan().length<p.length?1:0;
+ const mk=(q,col,text,moved)=>L.marker(q,{draggable:true,icon:L.divIcon({className:"",iconSize:[24,24],html:`<div style="width:24px;height:24px;border-radius:50%;background:${col};color:#14301f;border:2px solid #14301f;text-align:center;line-height:24px;font-weight:700">${text}</div>`})}).on("dragend",e=>{moved(xy(e.target.getLatLng()));draw()}).addTo(layer);
+ ["Yellow","White"].forEach(k=>t[k]&&mk(t[k],k=="White"?"#fff":"#f2c230",k[0],ll=>setTee(k,ll)));
+ const g=t.Green||plan()[plan().length-1];if(g)mk(g,"#8fd0ff","G",ll=>setTee("Green",ll));
+ const mid=p.slice(1,-1);mid.forEach((q,i)=>mk(q,"#fff8","◎",ll=>{const n=mid.slice();n[i]=ll;setTee("L",n)}));
  p.slice(1).forEach((q,i)=>L.polyline([p[i],q],{color:"#f2c230",weight:3,interactive:false}).bindTooltip(Math.round(Math.hypot(...YD(p[i],q)))+" yd",{permanent:true,direction:"center"}).addTo(layer))}
 let map,layer,me,meDot,mode="flag",idx=null,dirty=0,wake;
 const isNew=()=>idx===null;
@@ -199,7 +212,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&cur)awake
 function initMap(){if(map||!window.L)return;map=L.map("map",{maxZoom:22,zoomControl:false,rotate:true,touchRotate:true,rotateControl:false,zoomSnap:.25}).setView([54,-2],5);
  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:22,maxNativeZoom:18,crossOrigin:true,attribution:"Imagery © Esri and contributors"}).addTo(map);
  layer=L.layerGroup().addTo(map);
- map.on("click",e=>{const ll=xy(e.latlng);if(!cur){if(screen=="preview"){setPlan([...plan(),ll]);draw()}return}if(mode=="measure"){tgt=ll}else if(mode=="aim"){if(aimFor!==null&&hole.shots[aimFor])hole.shots[aimFor].aim=ll;else hole.aim=ll;aimFor=null;mode="shot";keep()}else if(mode=="flag"){hole.pin=ll;hole.shots.forEach(dist);mode="shot";keep()}else addAt(ll);draw()});
+ map.on("click",e=>{const ll=xy(e.latlng);if(!cur){if(screen=="preview"){note="";if(placing){setTee(placing,ll);if(placing!="Green")ptee=placing;placing=null;draw()}}return}if(mode=="measure"){tgt=ll}else if(mode=="aim"){if(aimFor!==null&&hole.shots[aimFor])hole.shots[aimFor].aim=ll;else hole.aim=ll;aimFor=null;mode="shot";keep()}else if(mode=="flag"){hole.pin=ll;hole.shots.forEach(dist);mode="shot";keep()}else addAt(ll);draw()});
  awake();
  if(!navigator.geolocation)return;
  navigator.geolocation.watchPosition(q=>{const first=!me;me={ll:[q.coords.latitude,q.coords.longitude],acc:q.coords.accuracy};
@@ -250,7 +263,7 @@ function draw(){document.body.classList.toggle("play",!!cur||(!view&&screen=="pr
 function pinFor(i){const h=info(i);if(!h)return null;
  for(const x of [...rounds].reverse()){const k=x.loops?x.loops.indexOf(h.loop):-1,o=k>=0&&x.holes[k*9+h.n-1];if(o&&o.pin)return o.pin}return null}
 let lined=false;
-function ends(loop,n){const p=plans[loop+n]||[];if(p.length>1)return[p[0],p[p.length-1]];
+function ends(loop,n,c){const p=path(loop+n,c||(cur?cur.tee:ptee));if(p.length>1)return[p[0],p[p.length-1]];
  for(const x of [...rounds].reverse()){const k=x.loops?x.loops.indexOf(loop):-1,h=k>=0&&(x.holes[k*9+n-1]||(x.draft&&x.holes.length==k*9+n-1&&x.draft));if(!h||!h.pin)continue;const t=h.shots.find(q=>q.lie=="tee"&&q.ll);if(t)return[t.ll,h.pin]}return null}
 function orient(e){lined=false;if(!map)return false;if(!e){if(map.setBearing)map.setBearing(0);return false}
  const[t,g]=e,v=YD(t,g),m=Math.hypot(...v)/1.09361;if(m<20||!map.setBearing)return false;
@@ -262,7 +275,7 @@ function go(i){if(i<0||i>=size())return;keep();tgt=null;aimFor=null;sheet=false;
  idx=i;if(i<cur.holes.length){hole=cur.holes[i];mode="shot"}else{hole=newHole();hole.par=info(i)?info(i).par:4;const p=pinFor(i);if(p)hole.pin=p;mode="measure"}
  draw();lastPin()}
 function open_(){idx=null;tgt=null;if(cur.holes.length>=size()&&!cur.draft){idx=size()-1;hole=cur.holes[idx];mode="shot";return}hole=cur.draft||(cur.draft=newHole());lie=hole.shots.length?"fairway":"tee";mode=hole.pin?"shot":"flag";if(me&&map)map.setView(me.ll,18)}
-$("app").addEventListener("change",e=>{const x=e.target;if(x.id=="ploop"||x.id=="phole"){if(x.id=="ploop")pl={l:x.value,n:1};else pl.n=+x.value;draw();return courseView()}if(x.id=="tc"){tc=x.value;return draw()}if(x.id=="ac"){ac=x.value;return draw()}if(x.id=="holesel")return go(+x.value);if(x.id=="club"){club=x.value;return draw()}if(x.id=="lieq"){lie=x.value;return draw()}if(x.id=="range"){range=+x.value;return draw()}
+$("app").addEventListener("change",e=>{const x=e.target;if(x.id=="ploop"||x.id=="phole"){note="";placing=null;if(x.id=="ploop")pl={l:x.value,n:1};else pl.n=+x.value;draw();return courseView()}if(x.id=="tc"){tc=x.value;return draw()}if(x.id=="ac"){ac=x.value;return draw()}if(x.id=="holesel")return go(+x.value);if(x.id=="club"){club=x.value;return draw()}if(x.id=="lieq"){lie=x.value;return draw()}if(x.id=="range"){range=+x.value;return draw()}
  if(x.id=="restore"){x.files[0].text().then(async t=>{for(const n of JSON.parse(t))if(n.id&&Array.isArray(n.holes)&&!rounds.some(o=>o.id==n.id)){rounds.push(n);await save(n)}draw()}).catch(()=>say("That file couldn’t be read."));return}
  if(e.target.id=="w"){cur.wind=e.target.value;return keep()}const{i,f}=e.target.dataset;if(!f)return;const s=hole.shots[i];
  if(f=="club"){s.club=e.target.value}else if(f=="lie"){s.lie=e.target.value;dist(s)}else if(+e.target.value>0){s.d=+e.target.value;s.manual=1}keep();draw()});
@@ -274,7 +287,7 @@ $("app").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
  if(a=="sub"){sub=v;draw();return scrollTo(0,0)}
  if(a=="screen")sub="";
  if(a=="pundo")setPlan(plan().slice(0,-1));
- if(a=="pclear")setPlan([]);
+ if(a=="pclear"){delete tees[planKey()];try{localStorage.setItem("sgtees",JSON.stringify(tees))}catch(e){}setPlan([]);placing=null;note=""}
  if(peek()&&["holed","add","tag","aim"].includes(a))return say("You’re only viewing this hole. Go back to the one you’re playing.");
  if(a=="start"){cur={id:"r"+Date.now(),date:new Date().toISOString(),course:$("loops").value.replace(","," + "),loops:$("loops").value.split(","),tee:$("tee").value,wind:$("wind").value,holes:[]};rounds.push(cur);open_()}
  if(a=="resume"){view=null;cur=rounds.find(r=>r.id==id);open_()}
@@ -292,7 +305,9 @@ $("app").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
  if(a=="pen"){const s=hole.shots[v];s.pen=s.pen?0:1;keep()}
  if(a=="cut"){hole.shots.splice(v,1);keep()}
  if(a=="line")return lastPin();
- if(a=="pline")return courseView();
+ if(a=="pline"){const e=ends(pl.l,pl.n,ptee);courseView();note=!e?"Set a tee and tap the green first.":!map||!map.setBearing?"The rotation add-on didn’t load, so the map can’t turn.":lined?`Lined up, turned ${Math.round(map.getBearing())}°.`:"Tee and green are too close together.";return draw()}
+ if(a=="pgreen"){placing="Green";note="Now tap the middle of the green.";return draw()}
+ if(a=="ptee"){placing=v;ptee=v;note=`Now tap the map at the ${v.toLowerCase()} tee.`;return draw()}
  if(a=="sheet")sheet=!sheet;
  if(a=="comp")comp=!comp;
  if(a=="edit"){tgt=null;keep();idx=+v;hole=cur.holes[idx];mode="shot";if(hole.pin&&map)map.setView(hole.pin,19)}
