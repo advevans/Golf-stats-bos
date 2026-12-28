@@ -45,6 +45,10 @@ small{color:var(--mute)}
 #sheet.open{display:block}
 .menu{display:grid;gap:1rem;margin-top:1rem}.menu button{font-size:1.4rem;padding:1.6rem}
 .play #info{position:fixed;z-index:5;left:8px;right:8px;top:calc(60px + env(safe-area-inset-top,0px));margin:0;padding:.4rem .7rem;opacity:.93}
+body{touch-action:manipulation}
+#chips{position:fixed;z-index:6;left:8px;right:120px;bottom:calc(104px + env(safe-area-inset-bottom,0px));display:flex;flex-wrap:wrap;gap:6px}
+#chips button{width:44px;height:44px;border-radius:50%;padding:0;background:var(--flag);color:#14301f;font-weight:700}
+#pop{position:fixed;z-index:8;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom,0px));max-height:42vh;overflow:auto;background:var(--bg);padding:.6rem;border-top:2px solid var(--line)}
 </style></head><body><main>
 <h1>My strokes gained</h1>
 <small id="status">Loading your rounds…</small>
@@ -123,7 +127,7 @@ function setPlan(p){plans[planKey()]=p;try{localStorage.setItem("sgplan",JSON.st
 const card=(r,btns)=>`<section><b>${esc(r.course)}</b> <small>${esc(r.date.slice(0,10))}, ${sg(r).score} shots, ${r.holes.length} holes${r.wind?", wind "+esc(r.wind.toLowerCase()):""}</small>${btns}</section>`;
 function home(){
  const back=`<button data-a="home">‹ Home</button>`;
- if(screen=="menu")return`<div class="menu"><button class="go" data-a="screen" data-v="play">⛳ Play golf</button><button data-a="screen" data-v="rounds">📋 Rounds</button><button data-a="screen" data-v="stats">📊 View stats</button><button data-a="screen" data-v="preview">🗺️ Preview course</button><small>Version 8</small></div>`;
+ if(screen=="menu")return`<div class="menu"><button class="go" data-a="screen" data-v="play">⛳ Play golf</button><button data-a="screen" data-v="rounds">📋 Rounds</button><button data-a="screen" data-v="stats">📊 View stats</button><button data-a="screen" data-v="preview">🗺️ Preview course</button><small>Version 9</small></div>`;
  if(screen=="preview")return preview();
  if(screen=="rounds"){const l=played();return back+`<h2>Rounds</h2>`+(l.length?l.map(r=>{const x=sg(r),par=r.holes.reduce((n,h)=>n+h.par,0);return`<section><button class="go" style="width:100%;text-align:left" data-a="review" data-id="${r.id}">${esc(r.date.slice(0,10))} · ${esc(r.course)}<br>${x.score} (${fmt(x.score-par).replace(".0","")}) · ${x.n} holes · SG ${fmt(x.t.reduce((a,b)=>a+b))} ›</button></section>`}).join(""):"<p>Rounds appear here after you finish a hole.</p>")}
  const all=rounds.filter(r=>r.holes.length||r.draft).sort((a,b)=>b.date.localeCompare(a.date));
@@ -202,7 +206,7 @@ const isNew=()=>idx===null;
 const peek=()=>!!cur&&idx!==null&&idx>=cur.holes.length;
 function keep(){if(!cur||peek())return;if(isNew())cur.draft=hole;save(cur)}
 const xy=e=>[e.lat,e.lng];
-function dist(s){if(!s.ll||!hole.pin||s.manual)return;const m=map.distance(s.ll,hole.pin);s.d=Math.max(1,Math.round(m*(s.lie=="green"?3.28084:1.09361)))}
+function dist(s){if(!s.ll||!hole.pin||s.manual)return;const y=Math.hypot(...YD(s.ll,hole.pin));s.d=Math.max(1,Math.round(s.lie=="green"?y*3:y))}
 const say=t=>$("status").textContent=t;
 function used(s){s.club=lie=="green"?"Putter":club;if(hole.aim){s.aim=hole.aim;delete hole.aim}club=""}
 function addAt(ll){if(peek())return say("You’re only viewing this hole.");if(!hole.pin)return say("Place the flag first.");
@@ -212,10 +216,10 @@ function addAt(ll){if(peek())return say("You’re only viewing this hole.");if(!
  hole.shots.splice(at,0,s);if(lie=="tee")lie="fairway";keep()}
 async function awake(){try{wake=await navigator.wakeLock.request("screen")}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&cur)awake()});
-function initMap(){if(map||!window.L)return;map=L.map("map",{maxZoom:22,zoomControl:false,rotate:true,touchRotate:true,rotateControl:false,zoomSnap:.25}).setView([54,-2],5);
+function initMap(){if(map||!window.L)return;map=L.map("map",{maxZoom:22,zoomControl:false,doubleClickZoom:false,rotate:true,touchRotate:true,rotateControl:false,zoomSnap:.25}).setView([54,-2],5);
  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:22,maxNativeZoom:18,crossOrigin:true,attribution:"Imagery © Esri and contributors"}).addTo(map);
  layer=L.layerGroup().addTo(map);
- map.on("click",e=>{const ll=xy(e.latlng);if(!cur){if(screen=="preview"){note="";if(placing){setTee(placing,ll);if(placing!="Green")ptee=placing;placing=null;draw()}else{const q=path(planKey(),ptee,true);if(q.length>1){const m=q.slice(1,-1);m[Math.max(0,m.length-1)]=ll;setTee("L",m);draw()}}}return}if(mode=="measure"){tgt=ll}else if(mode=="aim"){if(aimFor!==null&&hole.shots[aimFor])hole.shots[aimFor].aim=ll;else hole.aim=ll;aimFor=null;mode="measure";keep()}else if(mode=="flag"){hole.pin=ll;hole.shots.forEach(dist);mode=editing()?"shot":"measure";keep()}else addAt(ll);draw()});
+ map.on("click",e=>{const ll=xy(e.latlng);if(!cur){if(screen=="preview"){note="";if(placing){setTee(placing,ll);if(placing!="Green")ptee=placing;placing=null;draw()}else{const q=path(planKey(),ptee,true);if(q.length>1){const m=q.slice(1,-1);m[Math.max(0,m.length-1)]=ll;setTee("L",m);draw()}}}return}if(panel&&mode!="flag")return;if(mode=="measure"){tgt=ll}else if(mode=="aim"){if(aimFor!==null&&hole.shots[aimFor])hole.shots[aimFor].aim=ll;else hole.aim=ll;aimFor=null;mode="measure";keep()}else if(mode=="flag"){hole.pin=ll;hole.shots.forEach(dist);mode=panel||editing()?"shot":"measure";keep()}else addAt(ll);draw()});
  awake();
  if(!navigator.geolocation)return;
  navigator.geolocation.watchPosition(q=>{const first=!me;me={ll:[q.coords.latitude,q.coords.longitude],acc:q.coords.accuracy};
@@ -240,11 +244,28 @@ function showYards(){const el=$("yards");el.style.display=cur?"block":"none";if(
 function drawMap(){showYards();const pv=!cur&&!view&&screen=="preview"&&!!ptee;$("map").style.display=cur||pv?"block":"none";if(!cur&&!pv)return;initMap();if(!map)return;map.invalidateSize();layer.clearLayers();
  if(pv)return drawPlan();
  if(hole.trail)L.polyline(hole.trail,{color:"#2b7fff",weight:3,dashArray:"4 6",interactive:false}).addTo(layer);
- const pin=(ll,text,col,moved)=>L.marker(ll,{draggable:true,icon:L.divIcon({className:"",iconSize:[26,26],html:`<div style="width:26px;height:26px;border-radius:50%;background:${col};color:#14301f;font-weight:700;text-align:center;line-height:26px;border:1px solid #fff">${text}</div>`})}).on("dragend",e=>{moved(xy(e.target.getLatLng()));keep();draw()}).addTo(layer);
- hole.shots.forEach((s,i)=>s.ll&&pin(s.ll,i+1,"#f2c230",ll=>{s.ll=ll;s.manual=0;dist(s)}));
+ const pin=(ll,text,col,moved,tap)=>L.marker(ll,{draggable:true,icon:L.divIcon({className:"",iconSize:[26,26],html:`<div style="width:26px;height:26px;border-radius:50%;background:${col};color:#14301f;font-weight:700;text-align:center;line-height:26px;border:1px solid #fff">${text}</div>`})}).on("dragend",e=>{moved(xy(e.target.getLatLng()));keep();draw()}).on("click",()=>tap&&tap()).addTo(layer);
+ hole.shots.forEach((s,i)=>{if(!s.ll||(panel&&panel.putt&&s.lie!="green"))return;const k=putts().indexOf(s);pin(s.ll,k<0?i+1:"P"+(k+1),"#f2c230",ll=>{s.ll=ll;s.manual=0;dist(s)},()=>{if(k<0){panel={i};sheet=false;draw()}else openPutting()})});
  if(tgt){L.circleMarker(tgt,{radius:7,color:"#2b7fff",interactive:false}).addTo(layer);if(me)L.polyline([me.ll,tgt],{color:"#2b7fff",weight:2,interactive:false}).addTo(layer)}
  if(hole.aim)L.circleMarker(hole.aim,{radius:6,color:"#fff",interactive:false}).addTo(layer);
- if(hole.pin)pin(hole.pin,"⚑","#fff",ll=>{hole.pin=ll;hole.shots.forEach(dist)})}
+ if(hole.pin)pin(hole.pin,"⚑","#fff",ll=>{hole.pin=ll;hole.shots.forEach(dist)},openPutting)}
+let panel=null;
+const putts=()=>hole.shots.filter(s=>s.lie=="green");
+const sel=(i,f,list,v)=>`<select data-i="${i}" data-f="${f}" aria-label="${f}">${f=="club"?opts(v):list.map(l=>`<option ${l==v?"selected":""}>${l}</option>`).join("")}</select>`;
+function popup(){const close=`<button data-a="close">Close</button>`;
+ if(panel.putt){const p=putts();return`<div id="pop"><div class="row"><b>Putts</b><button data-a="putts" data-v="-1" aria-label="One fewer putt">−</button><b>${p.length}</b><button data-a="putts" data-v="1" aria-label="One more putt">+</button><button data-a="mode" data-v="flag" aria-pressed="${mode=="flag"}">Move flag</button>${close}</div><small>${mode=="flag"?"Tap where the flag is.":"Drag each P marker to where you putted from."}</small>${p.map((s,k)=>`<div class="row">P${k+1}<input type="number" inputmode="decimal" data-i="${hole.shots.indexOf(s)}" data-f="d" value="${s.d}">ft</div>`).join("")}</div>`}
+ const i=panel.i,s=hole.shots[i];if(!s){panel=null;return""}
+ return`<div id="pop"><div class="row"><b>Shot ${i+1}</b>${close}</div><div class="row">Type ${sel(i,"lie",Object.keys(B),s.lie)} Club ${sel(i,"club",null,s.club)}</div><div class="row"><input type="number" inputmode="decimal" data-i="${i}" data-f="d" value="${s.d}">${s.lie=="green"?"ft":"yd"} to hole</div><div class="row"><button data-a="pen" data-v="${i}" aria-pressed="${!!s.pen}">+1 penalty</button><button data-a="aim" data-v="${i}">${s.aim?"Aim ✓":"Set aim"}</button>${i?`<button data-a="up" data-v="${i}">Move earlier</button>`:""}<button data-a="cut" data-v="${i}">Delete</button></div></div>`}
+function towards(a,b,f){return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+function firstPutt(){const far=q=>Math.hypot(...YD(hole.pin,q)),near=(hole.trail||[]).filter(q=>far(q)<=20);
+ if(near.length){const q=near.reduce((a,b)=>far(b)>far(a)?b:a);if(far(q)>1)return q}
+ const t=hole.shots.find(x=>x.ll&&x.lie!="green"),from=t?t.ll:[hole.pin[0]-.001,hole.pin[1]],D=far(from)||1;return towards(hole.pin,from,Math.min(1,7/D))}
+function setPutts(n){if(!hole.pin)return say("Place the flag first.");
+ while(putts().length>Math.max(0,n)){const k=hole.shots.map(s=>s.lie).lastIndexOf("green");hole.shots.splice(k,1)}
+ while(putts().length<Math.min(6,n)){const p=putts(),last=p[p.length-1],ll=last?towards(hole.pin,last.ll||firstPutt(),.15):firstPutt(),s={lie:"green",club:"Putter",ll,d:1};dist(s);hole.shots.push(s)}
+ keep()}
+function openPutting(){if(!hole.pin){mode="flag";say("Tap the map where the flag is.");return draw()}
+ panel={putt:1};sheet=false;mode="shot";if(!putts().length)setPutts(2);draw();if(map)map.setView(hole.pin,21)}
 function play(){const n=isNew()?cur.holes.length+1:idx+1,btn=(a,v,t,on)=>`<button data-a="${a}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
  const h=info(n-1);
  return`<div id="sheet" class="${sheet?"open":""}"><h2>${isNew()?"Hole":"Editing hole"} ${n}${h?`: ${h.loop} ${h.n}`:""}</h2><small>${h?`Par ${h.par}, ${h.yd} yd from the ${cur.tee.toLowerCase()} tee`:""}</small><section>
@@ -252,7 +273,6 @@ function play(){const n=isNew()?cur.holes.length+1:idx+1,btn=(a,v,t,on)=>`<butto
  <div class="row">${btn("comp","",comp?"Competition on":"Competition off",comp)}</div>
  <div class="row">${Object.keys(B).map(l=>btn("lie",l,l,l==lie)).join("")}</div>
   <div class="row">Par ${[3,4,5].map(v=>btn("par",v,v,hole.par==v)).join("")}</div>
- ${hole.shots.map((s,i)=>`<div class="row">${i+1}. <select data-i="${i}" data-f="lie">${Object.keys(B).map(l=>`<option ${l==s.lie?"selected":""}>${l}</option>`).join("")}</select><select data-i="${i}" data-f="club">${opts(s.club)}</select>${btn("aim",i,s.aim?"Aim ✓":"Aim")}<input data-i="${i}" data-f="d" type="number" inputmode="decimal" value="${s.d}">${s.lie=="green"?"ft":"yd"}${btn("pen",i,"+1",s.pen)}${i?btn("up",i,"↑"):""}${btn("cut",i,"✕")}</div>`).join("")}
  <div class="row"><input id="d" type="number" inputmode="decimal" placeholder="${lie=="green"?"Feet":"Yards"} to hole"><button data-a="add">Add by distance</button></div>
  <div class="row"><button class="go" data-a="holed">${isNew()?"Holed out":"Done editing"}</button></div></section>
  ${cur.holes.length?`<div class="row">Fix a hole ${cur.holes.map((h,i)=>btn("edit",i,i+1,i===idx)).join("")}</div>`:""}
@@ -261,8 +281,9 @@ function play(){const n=isNew()?cur.holes.length+1:idx+1,btn=(a,v,t,on)=>`<butto
  <div id="side">${btn("mode","shot","➕ Tap shot",mode=="shot")}${btn("mode","measure","📏 Measure",mode=="measure")}${editing()?btn("undo","","↩️ Undo"):btn("find","","◎ Me")}${btn("line","","⬆️ Line up")}</div>
  <nav id="bar"><label><b>🏌️</b>${esc((lie=="green"?"Putter":club)||"Club")}<select id="club">${opts(lie=="green"?"Putter":club)}</select></label>
  <label><b>⛳</b>${lie}<select id="lieq">${Object.keys(B).map(l=>`<option ${l==lie?"selected":""}>${l}</option>`).join("")}</select></label>
- ${btn("mode","flag","<b>🚩</b>Flag",mode=="flag")}${btn("mode","aim","<b>🎯</b>Aim",mode=="aim")}
- ${editing()?btn("mode","shot","<b>➕</b>Add",mode=="shot"):`<button class="go" data-a="tag"><b>📍</b>Tag</button>`}${btn("holed","",`<b>✅</b>${isNew()?"Holed":"Done"}`)}${btn("sheet","","<b>☰</b>More",sheet)}</nav>`}
+ ${btn("putting","","<b>🚩</b>Green",panel&&panel.putt)}${btn("mode","aim","<b>🎯</b>Aim",mode=="aim")}
+ ${editing()?btn("mode","shot","<b>➕</b>Add",mode=="shot"):`<button class="go" data-a="tag"><b>📍</b>Tag</button>`}${btn("holed","",`<b>✅</b>${isNew()?"Holed":"Done"}`)}${btn("sheet","","<b>⋯</b>Round",sheet)}</nav>
+ ${panel?popup():`<div id="chips">${hole.shots.map((s,i)=>`<button data-a="shot" data-v="${i}" aria-label="Edit shot ${i+1}">${i+1}</button>`).join("")}</div>`}`}
 let hist=[],histKey="";
 function track(){if(!editing()){histKey="";return}const k=cur.id+":"+(idx===null?cur.holes.length:idx),x=JSON.stringify([hole.shots,hole.pin||null,hole.par]);
  if(k!=histKey){histKey=k;hist=[x]}else if(x!=hist[hist.length-1])hist.push(x)}
@@ -279,14 +300,14 @@ function orient(e){lined=false;if(!map)return false;if(!e){if(map.setBearing)map
  const mpp=m/(map.getSize().y*.6),z=Math.log2(156543*Math.cos(t[0]*Math.PI/180)/mpp);
  map.setBearing((360-Math.atan2(v[0],v[1])*180/Math.PI)%360);map.setView([(t[0]+g[0])/2,(t[1]+g[1])/2],Math.min(20,z),{animate:false});return lined=true}
 function lastPin(){const i=isNew()?cur.holes.length:idx,h=info(i);if(h&&orient(ends(h.loop,h.n)))return;const p=pinFor(i);if(p&&map)map.setView(p,18)}
-function go(i){if(i<0||i>=size())return;keep();tgt=null;aimFor=null;sheet=false;
+function go(i){if(i<0||i>=size())return;panel=null;keep();tgt=null;aimFor=null;sheet=false;
  if(i==cur.holes.length){open_();draw();lastPin();return}
  idx=i;if(i<cur.holes.length){hole=cur.holes[i];mode="shot"}else{hole=newHole();hole.par=info(i)?info(i).par:4;const p=greenOf(i)||pinFor(i);if(p)hole.pin=p;mode="measure"}
  draw();lastPin()}
 function greenOf(i){const h=info(i);if(!h)return null;const k=h.loop+h.n,p=plans[k]||[];return(tees[k]&&tees[k].Green)||p[p.length-1]||null}
 let editRound=false;
 const editing=()=>!!cur&&(editRound||(idx!==null&&idx<cur.holes.length));
-function open_(){idx=null;tgt=null;if(cur.holes.length>=size()&&!cur.draft){idx=size()-1;hole=cur.holes[idx];mode="shot";return}hole=cur.draft||(cur.draft=newHole());if(!hole.pin){const g=greenOf(cur.holes.length);if(g)hole.pin=g}lie=hole.shots.length?"fairway":"tee";mode=hole.pin?(editing()?"shot":"measure"):"flag";if(me&&map)map.setView(me.ll,18)}
+function open_(){panel=null;idx=null;tgt=null;if(cur.holes.length>=size()&&!cur.draft){idx=size()-1;hole=cur.holes[idx];mode="shot";return}hole=cur.draft||(cur.draft=newHole());if(!hole.pin){const g=greenOf(cur.holes.length);if(g)hole.pin=g}lie=hole.shots.length?"fairway":"tee";mode=hole.pin?(editing()?"shot":"measure"):"flag";if(me&&map)map.setView(me.ll,18)}
 $("app").addEventListener("change",e=>{const x=e.target;if(x.id=="ploop"||x.id=="phole"){note="";placing=null;if(x.id=="ploop")pl={l:x.value,n:1};else pl.n=+x.value;draw();return courseView()}if(x.id=="tc"){tc=x.value;return draw()}if(x.id=="ac"){ac=x.value;return draw()}if(x.id=="holesel")return go(+x.value);if(x.id=="club"){club=x.value;return draw()}if(x.id=="lieq"){lie=x.value;return draw()}if(x.id=="range"){range=+x.value;return draw()}
  if(x.id=="restore"){x.files[0].text().then(async t=>{for(const n of JSON.parse(t))if(n.id&&Array.isArray(n.holes)&&!rounds.some(o=>o.id==n.id)){rounds.push(n);await save(n)}draw()}).catch(()=>say("That file couldn’t be read."));return}
  if(e.target.id=="w"){cur.wind=e.target.value;return keep()}const{i,f}=e.target.dataset;if(!f)return;const s=hole.shots[i];
@@ -295,6 +316,14 @@ $("app").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
  if(a!="del")armed=null;
  if(a=="hole")return go(+v);
  if(a=="undo")return undo();
+ if(a=="putting"){if(peek())return say("You’re only viewing this hole.");return openPutting()}
+ if(a=="shot"){panel={i:+v};sheet=false;return draw()}
+ if(a=="close"){panel=null;if(!editing())mode="measure";return draw()}
+ if(a=="putts"){setPutts(putts().length+ +v);return draw()}
+ if(a=="sheet")panel=null;
+ if(a=="aim")panel=null;
+ if(a=="cut")panel=null;
+ if(a=="up"&&panel)panel={i:v-1};
  if(a=="screen"){sub="";screen=v;if(v=="preview"){ptee="";placing=null;note=""}draw();return}
  if(a=="pick"){ptee=v;draw();return courseView()}
  if(a=="ptees"){ptee="";placing=null;note="";return draw()}
