@@ -1,4 +1,4 @@
-const CORE=["./","index.html","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"];
+const CORE=["./","index.html","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js","https://cdn.jsdelivr.net/npm/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"];
 self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open("sg").then(c=>c.addAll(CORE)))});
 self.addEventListener("activate",e=>e.waitUntil(clients.claim()));
 self.addEventListener("fetch",e=>{const q=e.request;if(q.method!="GET"||q.url.includes("open-meteo"))return;
