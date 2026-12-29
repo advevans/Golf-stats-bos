@@ -129,7 +129,7 @@ function setPlan(p){plans[planKey()]=p;try{localStorage.setItem("sgplan",JSON.st
 const card=(r,btns)=>`<section><b>${esc(r.course)}</b> <small>${esc(r.date.slice(0,10))}, ${sg(r).score} shots, ${r.holes.length} holes${r.wind?", wind "+esc(r.wind.toLowerCase()):""}</small>${btns}</section>`;
 function home(){
  const back=`<button data-a="home">‹ Home</button>`;
- if(screen=="menu")return`<div class="menu"><button class="go" data-a="screen" data-v="play">⛳ Play golf</button><button data-a="screen" data-v="rounds">📋 Rounds</button><button data-a="screen" data-v="stats">📊 View stats</button><button data-a="screen" data-v="preview">🗺️ Preview course</button><small>Version 11</small></div>`;
+ if(screen=="menu")return`<div class="menu"><button class="go" data-a="screen" data-v="play">⛳ Play golf</button><button data-a="screen" data-v="rounds">📋 Rounds</button><button data-a="screen" data-v="stats">📊 View stats</button><button data-a="screen" data-v="preview">🗺️ Preview course</button><small>Version 12</small></div>`;
  if(screen=="preview")return preview();
  if(screen=="rounds"){const l=played();return back+`<h2>Rounds</h2>`+(l.length?l.map(r=>{const x=sg(r),par=r.holes.reduce((n,h)=>n+h.par,0);return`<section><button class="go" style="width:100%;text-align:left" data-a="review" data-id="${r.id}">${esc(r.date.slice(0,10))} · ${esc(r.course)}<br>${x.score} (${fmt(x.score-par).replace(".0","")}) · ${x.n} holes · SG ${fmt(x.t.reduce((a,b)=>a+b))} ›</button></section>`}).join(""):"<p>Rounds appear here after you finish a hole.</p>")}
  const all=rounds.filter(r=>r.holes.length||r.draft).sort((a,b)=>b.date.localeCompare(a.date));
@@ -348,14 +348,14 @@ function orient(e){lined=false;if(!map)return false;if(!e){if(map.setBearing)map
 function lastPin(){const i=isNew()?cur.holes.length:idx,h=info(i);if(h&&orient(ends(h.loop,h.n)))return;const p=pinFor(i);if(p&&map)map.setView(p,18)}
 function finish(){if(editRound||!cur.draft||!cur.draft.shots.length)return;cur.holes.push(cur.draft);delete cur.draft;save(cur)}
 function go(i){if(i<0)return;panel=null;keep();if(i>cur.holes.length)finish();
- if(i>=size()){if(cur.holes.length>=size()){view={id:cur.id};cur=hole=null;idx=null;draw()}return}keep();tgt=null;aimFor=null;sheet=false;
+ if(i>=size()){if(cur.holes.length>=size()){view={id:cur.id};cur=hole=null;idx=null;draw()}return}tgt=null;aimFor=null;sheet=false;
  if(i==cur.holes.length){open_();draw();lastPin();return}
  idx=i;if(i<cur.holes.length){hole=cur.holes[i];mode="shot"}else{hole=newHole();hole.par=info(i)?info(i).par:4;const p=greenOf(i)||pinFor(i);if(p)hole.pin=p;mode="measure"}
  draw();lastPin()}
 function greenOf(i){const h=info(i);if(!h)return null;const k=h.loop+h.n,p=plans[k]||[];return(tees[k]&&tees[k].Green)||p[p.length-1]||null}
 let editRound=false;
 const editing=()=>!!cur&&(editRound||(idx!==null&&idx<cur.holes.length));
-function open_(){panel=null;idx=null;tgt=null;if(cur.holes.length>=size()&&!cur.draft){idx=size()-1;hole=cur.holes[idx];mode="shot";return}hole=cur.draft||(cur.draft=newHole());if(!hole.pin){const g=greenOf(cur.holes.length);if(g)hole.pin=g}lie=hole.shots.length?"fairway":"tee";mode=hole.pin?(editing()?"shot":"measure"):"flag";if(me&&map)map.setView(me.ll,18)}
+function open_(){panel=null;idx=null;tgt=null;if(cur.holes.length>=size()&&!cur.draft){idx=size()-1;hole=cur.holes[idx];mode="shot";return}const prev=cur.holes[cur.holes.length-1];if(cur.draft&&prev&&cur.draft.shots.length&&JSON.stringify(cur.draft.shots)==JSON.stringify(prev.shots))delete cur.draft;hole=cur.draft||(cur.draft=newHole());if(!hole.pin){const g=greenOf(cur.holes.length);if(g)hole.pin=g}lie=hole.shots.length?"fairway":"tee";mode=hole.pin?(editing()?"shot":"measure"):"flag";if(me&&map)map.setView(me.ll,18)}
 $("app").addEventListener("change",e=>{const x=e.target;if(x.id=="ploop"||x.id=="phole"){note="";placing=null;if(x.id=="ploop")pl={l:x.value,n:1};else pl.n=+x.value;draw();return courseView()}if(x.id=="tc"){tc=x.value;return draw()}if(x.id=="ac"){ac=x.value;return draw()}if(x.id=="hcp"){hcp=x.value;try{localStorage.setItem("sghcp",hcp)}catch(e){}return draw()}if(x.id=="holesel")return go(+x.value);if(x.id=="club"){club=x.value;return draw()}if(x.id=="lieq"){lie=x.value;return draw()}if(x.id=="range"){range=+x.value;return draw()}
  if(x.id=="restore"){x.files[0].text().then(async t=>{for(const n of JSON.parse(t))if(n.id&&Array.isArray(n.holes)&&!rounds.some(o=>o.id==n.id)){rounds.push(n);await save(n)}draw()}).catch(()=>say("That file couldn’t be read."));return}
  if(e.target.id=="w"){cur.wind=e.target.value;return keep()}const{i,f}=e.target.dataset;if(!f)return;const s=hole.shots[i];
