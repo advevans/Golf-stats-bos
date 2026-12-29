@@ -68,7 +68,9 @@ green:P("1:1 3:1.04 4:1.13 5:1.23 6:1.34 8:1.5 10:1.61 15:1.78 20:1.87 30:1.98 4
 const CATS=["Off the tee","Approach","Short game","Putting"];
 function E(l,d){const t=B[l];if(d<=t[0][0])return t[0][1];for(let i=1;i<t.length;i++)if(d<=t[i][0]){const[a,x]=t[i-1],[b,y]=t[i];return x+(y-x)*(d-a)/(b-a)}return t[t.length-1][1]}
 const cat=(s,par)=>s.lie=="green"?3:s.lie=="tee"&&par>3?0:s.d<=30?2:1;
-function sg(r){const t=[0,0,0,0];let score=0;r.holes.forEach(h=>h.shots.forEach((s,i)=>{const n=h.shots[i+1];t[cat(s,h.par)]+=E(s.lie,s.d)-(n?E(n.lie,n.d):0)-1-(s.pen||0);score+=1+(s.pen||0)}));return{t,score,n:r.holes.length}}
+let hcp="";try{hcp=localStorage.getItem("sghcp")||""}catch(e){}if(isNaN(+hcp))hcp="";
+const adj=c=>hcp===""?0:Math.max(0,5.5+1.1*hcp)*[.28,.39,.18,.15][c]/[14,18,8,32][c];
+function sg(r){const t=[0,0,0,0];let score=0;r.holes.forEach(h=>h.shots.forEach((s,i)=>{const n=h.shots[i+1];t[cat(s,h.par)]+=E(s.lie,s.d)-(n?E(n.lie,n.d):0)-1-(s.pen||0)+adj(cat(s,h.par));score+=1+(s.pen||0)}));return{t,score,n:r.holes.length}}
 
 let rounds=[],cur=null,hole=null,lie="tee",col=null,armed=null;
 const $=id=>document.getElementById(id);
@@ -96,9 +98,9 @@ const num=v=>v===null?"–":Math.round(v);
 const side=v=>v===null?"–":Math.abs(Math.round(v))+(v<0?" L":" R");
 const depth=v=>v===null?"–":Math.abs(Math.round(v))+(v<0?" short":" long");
 function shots(list){const out=[];list.forEach(r=>r.holes.forEach(h=>h.shots.forEach((s,i)=>{const nx=h.shots[i+1],end=nx?nx.ll:h.pin,aim=s.aim||h.pin;
- const o={s,h,leave:nx?(nx.lie=="green"?nx.d/3:nx.d):0,sg:E(s.lie,s.d)-(nx?E(nx.lie,nx.d):0)-1-(s.pen||0),len:null,lat:null,dep:null};
+ const o={s,h,leave:nx?(nx.lie=="green"?nx.d/3:nx.d):0,sg:E(s.lie,s.d)-(nx?E(nx.lie,nx.d):0)-1-(s.pen||0)+adj(cat(s,h.par)),len:null,lat:null,dep:null};
  if(s.ll&&end&&!s.pen){const v=YD(s.ll,end);o.len=Math.hypot(...v);
-  if(aim&&s.lie!="green"){const t=YD(s.ll,aim),L=Math.hypot(...t);if(L>1){o.lat=(v[0]*t[1]-v[1]*t[0])/L;if(s.aim||!(s.lie=="tee"&&h.par>3))o.dep=(v[0]*t[0]+v[1]*t[1])/L-L}}}
+  if(aim&&s.lie!="green"){const t=YD(s.ll,aim),L=Math.hypot(...t);if(L>1)o.lat=(v[0]*t[1]-v[1]*t[0])/L;if(h.pin&&!(s.lie=="tee"&&h.par>3)){const g=YD(s.ll,h.pin),G=Math.hypot(...g);if(G>1)o.dep=(v[0]*g[0]+v[1]*g[1])/G-G}}}
  out.push(o)})));return out}
 const table=(head,rows)=>`<div class="scroll"><table><tr>${head.map(x=>`<th>${x}</th>`).join("")}</tr>${rows.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`;
 const box=(t,b)=>`<section><h2>${t}</h2>${b}</section>`;
@@ -112,7 +114,7 @@ function review(){const list=view.id?rounds.filter(r=>r.id==view.id):played().sl
  const t=[0,0,0,0];list.forEach(r=>sg(r).t.forEach((v,i)=>t[i]+=v));
  let out=`<button data-a="back">Back</button>${view.id?` <button data-a="resume" data-v="edit" data-id="${view.id}">Edit round</button> <button data-a="del" data-id="${view.id}">${armed==view.id?"Tap again to delete":"Delete"}</button>`:""}`+box(view.id?esc(list[0].course):`Last ${list.length} round(s)`,
   `${view.id?`<small>${list[0].date.slice(0,10)}, wind ${esc(list[0].wind||"not set")}</small>`:""}${table(["Holes","Score","To par","Putts","3-putts","Fairways","Greens in reg","Penalties"],[[holes.length,holes.reduce((n,h)=>n+score(h),0),fmt(holes.reduce((n,h)=>n+score(h)-h.par,0)),holes.reduce((n,h)=>n+putts(h),0),holes.filter(h=>putts(h)>2).length,`${fw.filter(h=>h.shots[1].lie=="fairway").length}/${fw.length}`,`${gir.length}/${holes.length}`,all.filter(o=>o.s.pen).length]])}<p>Strokes gained, total for these holes</p>${bars(t)}`);
- if(view.id)out+=scorecard(list[0]);
+ if(view.id)out+=scorecard(list[0])+threeBox(holes);
  out+=teePlot(all)+greenPlot(all);
  out+=box("By location",table(["From","Shots","SG","Avg from","Avg left","Left/right","Short/long"],Object.keys(B).map(l=>{const g=all.filter(o=>o.s.lie==l),pick=k=>g.map(o=>o[k]).filter(v=>v!==null);return g.length?[l,g.length,fmt(g.reduce((n,o)=>n+o.sg,0)),num(mean(g.map(o=>o.s.d)))+(l=="green"?" ft":" yd"),num(mean(pick("leave")))+" yd",side(mean(pick("lat"))),depth(mean(pick("dep")))]:null}).filter(x=>x)));
  out+=box("Putting",table(["Distance","Putts","Holed"],[[0,3],[4,6],[7,10],[11,20],[21,40],[41,999]].map(([a,b])=>{const g=all.filter(o=>o.s.lie=="green"&&Math.round(o.s.d)>=a&&Math.round(o.s.d)<=b);return[b>99?"41 ft+":`${a}–${b} ft`,g.length,g.length?Math.round(100*g.filter(o=>!o.leave).length/g.length)+"%":"–"]})));
@@ -127,7 +129,7 @@ function setPlan(p){plans[planKey()]=p;try{localStorage.setItem("sgplan",JSON.st
 const card=(r,btns)=>`<section><b>${esc(r.course)}</b> <small>${esc(r.date.slice(0,10))}, ${sg(r).score} shots, ${r.holes.length} holes${r.wind?", wind "+esc(r.wind.toLowerCase()):""}</small>${btns}</section>`;
 function home(){
  const back=`<button data-a="home">‹ Home</button>`;
- if(screen=="menu")return`<div class="menu"><button class="go" data-a="screen" data-v="play">⛳ Play golf</button><button data-a="screen" data-v="rounds">📋 Rounds</button><button data-a="screen" data-v="stats">📊 View stats</button><button data-a="screen" data-v="preview">🗺️ Preview course</button><small>Version 9</small></div>`;
+ if(screen=="menu")return`<div class="menu"><button class="go" data-a="screen" data-v="play">⛳ Play golf</button><button data-a="screen" data-v="rounds">📋 Rounds</button><button data-a="screen" data-v="stats">📊 View stats</button><button data-a="screen" data-v="preview">🗺️ Preview course</button><small>Version 10</small></div>`;
  if(screen=="preview")return preview();
  if(screen=="rounds"){const l=played();return back+`<h2>Rounds</h2>`+(l.length?l.map(r=>{const x=sg(r),par=r.holes.reduce((n,h)=>n+h.par,0);return`<section><button class="go" style="width:100%;text-align:left" data-a="review" data-id="${r.id}">${esc(r.date.slice(0,10))} · ${esc(r.course)}<br>${x.score} (${fmt(x.score-par).replace(".0","")}) · ${x.n} holes · SG ${fmt(x.t.reduce((a,b)=>a+b))} ›</button></section>`}).join(""):"<p>Rounds appear here after you finish a hole.</p>")}
  const all=rounds.filter(r=>r.holes.length||r.draft).sort((a,b)=>b.date.localeCompare(a.date));
@@ -157,12 +159,54 @@ let sub="";
 const chart=(title,items,signed)=>{const m=Math.max(signed?.5:1,...items.map(x=>Math.abs(x[1]||0)));return box(title,items.map(([l,v,t])=>{const w=Math.abs(v||0)/m*(signed?50:100);return`<div class="bar"><span>${l}</span><span class="track" ${signed?"":'style="background:none"'}><i style="width:${w}%;${signed&&v<0?"right:50%;background:var(--bad)":`left:${signed?50:0}%;background:var(--good)`}"></i></span><b>${t}</b></div>`}).join(""))};
 function trend(title,list,fn){const v=list.slice().reverse().map(fn);if(v.length<2)return box(title,"<small>The trend appears after two rounds.</small>");
  const lo=Math.min(...v),hi=Math.max(...v),X=i=>30+i*260/(v.length-1),Y=y=>hi==lo?60:105-(y-lo)/(hi-lo)*90;
- return box(title,`<svg viewBox="0 0 300 125" width="100%" role="img">${txt(2,19,hi.toFixed(1),"start")}${txt(2,109,lo.toFixed(1),"start")}<polyline fill="none" stroke="var(--good)" stroke-width="3" points="${v.map((y,i)=>X(i)+","+Y(y)).join(" ")}"/>${v.map((y,i)=>`<circle cx="${X(i)}" cy="${Y(y)}" r="4" fill="var(--flag)"/>`).join("")}${txt(30,123,"Oldest","start")}${txt(290,123,"Latest","end")}</svg>`)}
+ return box(title,`<svg viewBox="0 0 300 125" width="100%" role="img">${txt(2,19,hi.toFixed(1),"start")}${txt(2,109,lo.toFixed(1),"start")}<polyline stroke-dasharray="6 5" fill="none" stroke="var(--good)" stroke-width="3" points="${v.map((y,i)=>X(i)+","+Y(y)).join(" ")}"/>${v.map((y,i)=>`<circle cx="${X(i)}" cy="${Y(y)}" r="4" fill="var(--flag)"/>`).join("")}${txt(30,123,"Oldest","start")}${txt(290,123,"Latest","end")}</svg>`)}
+const link=(k,t)=>`<button style="display:block;width:100%;text-align:left;margin:.5rem 0" data-a="sub" data-v="${k}">${t} ›</button>`;
+const sum=a=>a.reduce((x,y)=>x+y,0),score=h=>sum(h.shots.map(s=>1+(s.pen||0))),rel=h=>score(h)-h.par,nPutts=h=>h.shots.filter(s=>s.lie=="green").length;
+const gir=h=>{const i=h.shots.findIndex(s=>s.lie=="green");return i>=0&&i<=h.par-2},fwy=h=>h.par>3&&h.shots[1]&&["fairway","green"].includes(h.shots[1].lie);
+const toPar18=r=>sum(r.holes.map(rel))/r.holes.length*18,day=r=>r.date.slice(0,10);
+function threeBox(holes){return box("3-putts by first putt distance",table(["First putt","Holes","3-putt %"],[[0,10],[11,20],[21,30],[31,40],[41,999]].map(([a,b])=>{const g=holes.filter(h=>{const p=h.shots.find(s=>s.lie=="green");return p&&p.d>=a&&p.d<b+1});return[b>99?"41 ft+":`${a}–${b} ft`,g.length,g.length?Math.round(100*g.filter(h=>nPutts(h)>2).length/g.length)+"%":"–"]})))}
+const breakdown=hs=>table(["Eagle+","Birdie","Par","Bogey","Double+"],[[hs.filter(h=>rel(h)<-1).length,...[-1,0,1].map(v=>hs.filter(h=>rel(h)==v).length),hs.filter(h=>rel(h)>1).length]]);
+function highlights(){const all=played().reverse(),hs=all.flatMap(r=>r.holes),out=[];const add=(k,v)=>out.push([k,v??"–"]);
+ const best=(list,f,low,show)=>{if(!list.length)return"–";const x=list.reduce((a,b)=>(low?f(b)<f(a):f(b)>f(a))?b:a);return show?show(x):`${f(x)} <small>${day(x)}</small>`};
+ const nines=all.flatMap(r=>{const o=[];for(let i=0;i+9<=r.holes.length;i+=9)o.push({date:r.date,holes:r.holes.slice(i,i+9)});return o}),full=all.filter(r=>r.holes.length==18),tp=r=>sum(r.holes.map(rel));
+ const total=r=>`${sum(r.holes.map(score))} (${fmt(tp(r)).replace(".0","")}) <small>${day(r)}</small>`;
+ add("Best 9 holes",best(nines,tp,1,total));add("Best 18 holes",best(full,tp,1,total));
+ const streak=f=>{let n=0,m=0;hs.forEach(h=>{n=f(h)?n+1:0;m=Math.max(m,n)});return m};
+ add("Par streak",streak(h=>rel(h)==0));add("Birdie streak",streak(h=>rel(h)<0));add("Bogey or better streak",streak(h=>rel(h)<=1));
+ const last=h=>h.shots[h.shots.length-1],ins=hs.filter(h=>h.shots.length&&last(h).lie!="green");
+ add("Chip-ins",ins.filter(h=>cat(last(h),h.par)==2).length);add("Hole-outs from over 30 yd",ins.filter(h=>last(h).d>30&&score(h)>1).length);add("Holes in one",hs.filter(h=>score(h)==1).length);
+ add("Total eagles",hs.filter(h=>rel(h)==-2).length);add("Total birdies",hs.filter(h=>rel(h)==-1).length);
+ const set=full.length?full:nines,cnt=f=>r=>r.holes.filter(f).length;
+ [["Most eagles",h=>rel(h)<-1],["Most birdies",h=>rel(h)==-1],["Most pars",h=>rel(h)==0],["Most fairways",fwy],["Most greens in regulation",gir]].forEach(([k,f])=>add(k,best(set,cnt(f))));
+ add("Fewest bogeys",best(set,cnt(h=>rel(h)==1),1));add("Fewest doubles+",best(set,cnt(h=>rel(h)>1),1));add("Fewest putts",best(set.filter(r=>r.holes.every(h=>nPutts(h)||last(h).lie!="green")),r=>sum(r.holes.map(nPutts)),1));
+ add("Longest putt",Math.max(0,...hs.filter(h=>h.shots.length&&last(h).lie=="green").map(h=>last(h).d))+" ft");
+ add("Longest drive",Math.round(Math.max(0,...shots(all).filter(o=>o.s.lie=="tee"&&o.h.par>3&&o.len).map(o=>o.len)))+" yd");
+ CATS.forEach((c,i)=>add("Best SG "+c.toLowerCase(),best(all,r=>+sg(r).t[i].toFixed(1))));
+ return box("Career highlights",table(["",""],out)+`<small>All rounds. Per-round records use ${full.length?"18":"9"}-hole rounds.</small>`)}
+function morePages(top,list,all){const holes=list.flatMap(r=>r.holes),t=top+"";
+ if(sub=="score")return t+box("Scoring",table(["Date","Holes","Score","To par"],list.map(r=>[day(r),r.holes.length,sum(r.holes.map(score)),fmt(sum(r.holes.map(rel))).replace(".0","")]))+breakdown(holes)+table(["Par","Average"],[3,4,5].map(p=>[p,(x=>x.length?(sum(x.map(score))/x.length).toFixed(2):"–")(holes.filter(h=>h.par==p))])))+trend("To par per 18",list,toPar18);
+ if(sub=="focus"){const v=CATS.map((c,i)=>[i,sum(list.map(r=>sg(r).t[i]))/holes.length*18]).sort((a,b)=>a[1]-b[1]);return t+v.slice(0,2).map(([i,x])=>box(CATS[i],`<b>${fmt(x)} per 18</b>`)+trend(CATS[i]+" by round",list,r=>sg(r).t[i])).join("")}
+ if(sub=="mental"){const nx=list.flatMap(r=>r.holes.slice(1).map((h,i)=>[r.holes[i],h])).filter(([a])=>rel(a)>0).map(x=>x[1]),pc=n=>nx.length?Math.round(100*n/nx.length)+"%":"–";
+  return t+box("After a bogey or worse",table(["Next hole","Result"],[["Holes counted",nx.length],["Bounce back (birdie or better)",pc(nx.filter(h=>rel(h)<0).length)],["Steadied (par or better)",pc(nx.filter(h=>rel(h)<=0).length)],["Compounded (bogey or worse)",pc(nx.filter(h=>rel(h)>0).length)],["SG on next hole",nx.length?fmt(sum(sg({holes:nx}).t)/nx.length):"–"],["SG on an average hole",fmt(sum(sg({holes}).t)/holes.length)]]))}
+ if(sub=="high")return t+highlights();
+ if(sub=="clubs")return t+`<h2>Clubs</h2>`+(CLUBS.filter(c=>all.some(o=>o.s.club==c)).map(c=>link("club:"+c,c)).join("")||"<p>Tag shots with a club first.</p>");
+ if(sub.startsWith("club:")){const c=sub.slice(5),g=all.filter(o=>o.s.club==c),len=g.map(o=>o.len).filter(x=>x!==null),lat=g.map(o=>o.lat).filter(x=>x!==null),d=g.filter(o=>o.len!==null&&o.lat!==null),m=Math.max(20,...d.map(o=>Math.abs(o.lat))),hi=Math.max(20,...len)*1.1;
+  return t+`<h2>${esc(c)}</h2>`+box("Distance and direction",table(["Shots","Avg yd","Longest","Shortest","Bias"],[[g.length,num(mean(len)),len.length?num(Math.max(...len)):"–",len.length?num(Math.min(...len)):"–",side(mean(lat))]]))+
+  box("Dispersion",svg(`<rect width="300" height="360" rx="10" fill="#4f9e55" opacity=".35"/><path d="M150 0V360" stroke="var(--ink)" stroke-dasharray="4 6"/>${d.map(o=>`<circle cx="${150+o.lat/m*135}" cy="${350-o.len/hi*335}" r="6" fill="#f2c230" stroke="#14301f"/>`).join("")}${txt(6,14,Math.round(hi)+" yd","start")}${txt(294,354,Math.round(m)+" yd right","end")}`))+
+  chart("Strokes gained per shot by lie",Object.keys(B).map(l=>[l,g.filter(o=>o.s.lie==l)]).filter(x=>x[1].length).map(([l,x])=>{const v=sum(x.map(o=>o.sg))/x.length;return[l,v,fmt(v)]}),1)}
+ if(sub=="courses")return t+`<h2>Courses</h2>`+[...new Set(list.flatMap(r=>[...(r.loops||[]),...(r.loops&&r.loops.length>1?[r.loops.join(" + ")]:[])]))].map(k=>{const g=courseSets(list,k),b=g.reduce((a,x)=>sum(x.holes.map(rel))<sum(a.holes.map(rel))?x:a);return link("course:"+k,`<b>${k}</b><br>Best ${sum(b.holes.map(score))} on ${day(b)}`)}).join("");
+ if(sub.startsWith("course:")){const k=sub.slice(7),g=courseSets(list,k);if(!g.length)return t+"<p>No rounds in this range.</p>";const hs=g.flatMap(x=>x.holes),n=g[0].holes.length;
+  const per=Array.from({length:n},(_,i)=>{const x=g.map(q=>q.holes[i]).filter(Boolean);return{i:i+1,par:sum(x.map(rel))/x.length,sg:sum(sg({holes:x}).t)/x.length}}),o=per.slice().sort((a,b)=>a.par-b.par),ct=sg({holes:hs}).t.map(v=>v/hs.length*n);
+  return t+`<h2>${esc(k)}</h2>`+box("Scoring",breakdown(hs)+`<p>Best holes: ${o.slice(0,3).map(x=>x.i+" ("+fmt(x.par)+")").join(", ")}<br>Worst holes: ${o.slice(-3).reverse().map(x=>x.i+" ("+fmt(x.par)+")").join(", ")}</p>`)+chart("Strokes gained per round",CATS.map((c,i)=>[c,ct[i],fmt(ct[i])]),1)+chart("Strokes gained hole by hole",per.map(x=>["Hole "+x.i,x.sg,fmt(x.sg)]),1)}
+ return null}
+function courseSets(list,k){return list.flatMap(r=>{if(!r.loops)return[];if(k.includes("+"))return r.loops.join(" + ")==k?[r]:[];const i=r.loops.indexOf(k),h=i<0?[]:r.holes.slice(i*9,i*9+9);return h.length?[{date:r.date,holes:h}]:[]})}
 function statsPage(back){const list=played().slice(0,range),all=shots(list),holes=list.flatMap(r=>r.holes),n=holes.length;
  const top=(sub?`<button data-a="sub" data-v="">‹ Stats</button>`:back)+`<div class="row">Count <select id="range">${[1,3,5,10,20,999].map(k=>`<option value="${k}" ${k==range?"selected":""}>${k>99?"all rounds":"last "+k}</option>`).join("")}</select></div>`;
+ const hc=`<div class="row">SG against <select id="hcp"><option value="">PGA Tour</option>${Array.from({length:34},(_,i)=>i-5).map(h=>`<option value="${h}" ${String(h)===hcp?"selected":""}>${h<0?"+"+-h:h} handicap</option>`).join("")}</select></div>${hcp===""?"":"<small>Handicap figures are rough estimates.</small>"}`;
  const restore=`<div class="row"><button data-a="backup">Back up rounds</button><label>Restore <input type="file" id="restore" accept=".json"></label></div>`;
  if(!n)return top+`<p>Your stats appear after you finish a hole with “Holed”.</p>`+(sub?"":[["drive","Driving"],["app","Approach"],["short","Short game"],["putt","Putting"]].map(([k,l])=>`<button style="display:block;width:100%;text-align:left;margin:.5rem 0" data-a="sub" data-v="${k}"><b>${l}</b> ›</button>`).join("")+`<button data-a="stats">Clubs and full stats</button>`)+restore;
  const t=[0,0,0,0];list.forEach(r=>sg(r).t.forEach((v,i)=>t[i]+=v));const p=t.map(v=>v/n*18),sum=a=>a.reduce((x,y)=>x+y,0),per=i=>r=>sg(r).t[i]/r.holes.length*18;
+ const more=morePages(top,list,all);if(more!==null)return more;
  const pct=(a,b)=>b?Math.round(100*a/b):0,avg=a=>num(mean(a)),left=g=>g.map(o=>o.leave*3),band=(g,ranges,unit)=>ranges.map(([a,b])=>[b>900?a+unit+"+":`${a}–${b}${unit}`,g.filter(o=>o.s.d>=a&&o.s.d<b+1)]);
  const drives=all.filter(o=>o.s.lie=="tee"&&o.h.par>3),fw=drives.filter(o=>o.h.shots[o.h.shots.indexOf(o.s)+1]),hit=o=>["fairway","green"].includes(o.h.shots[o.h.shots.indexOf(o.s)+1].lie)&&!o.s.pen;
  const putts=all.filter(o=>o.s.lie=="green"),three=holes.filter(h=>h.shots.filter(s=>s.lie=="green").length>2).length;
@@ -174,9 +218,10 @@ function statsPage(back){const list=played().slice(0,range),all=shots(list),hole
   const ud=holes.map(h=>{const i=h.shots.findIndex(s=>cat(s,h.par)==2);return i<0?null:h.shots.length-i+h.shots.slice(i).filter(s=>s.pen).length<=2}).filter(x=>x!==null);
   return top+`<h2>Short game</h2>`+box("Up and down",`<div class="big">${ud.length?pct(ud.filter(x=>x).length,ud.length)+"%":"–"}</div><small>${ud.filter(x=>x).length} of ${ud.length}, from 30 yd and in</small>`)+chart("Average left to the hole (ft)",lies.map(([l,x])=>[l,mean(left(x)),avg(left(x))]))+chart("Strokes gained per shot by lie",lies.map(([l,x])=>[l,sum(x.map(o=>o.sg))/x.length,fmt(sum(x.map(o=>o.sg))/x.length)]),1)+greenPlot(all,2)+trend("Strokes gained short game per 18",list,per(2))}
  if(sub=="putt"){const bs=band(putts,[[0,3],[4,6],[7,10],[11,20],[21,40],[41,999]]," ft").filter(x=>x[1].length);
-  return top+`<h2>Putting</h2>`+box("Putts",`<div class="big">${(putts.length/n*18).toFixed(1)}</div><small>putts per 18 holes, ${three} three-putt(s)</small>`)+chart("Holed by distance",bs.map(([l,x])=>{const v=pct(x.filter(o=>!o.leave).length,x.length);return[l,v,v+"% of "+x.length]}))+chart("Strokes gained per putt by distance",bs.map(([l,x])=>[l,sum(x.map(o=>o.sg))/x.length,fmt(sum(x.map(o=>o.sg))/x.length)]),1)+trend("Strokes gained putting per 18",list,per(3))}
+  return top+`<h2>Putting</h2>`+threeBox(holes)+box("Putts",`<div class="big">${(putts.length/n*18).toFixed(1)}</div><small>putts per 18 holes, ${three} three-putt(s)</small>`)+chart("Holed by distance",bs.map(([l,x])=>{const v=pct(x.filter(o=>!o.leave).length,x.length);return[l,v,v+"% of "+x.length]}))+chart("Strokes gained per putt by distance",bs.map(([l,x])=>[l,sum(x.map(o=>o.sg))/x.length,fmt(sum(x.map(o=>o.sg))/x.length)]),1)+trend("Strokes gained putting per 18",list,per(3))}
  const par=sum(holes.map(h=>h.par)),score=sum(list.map(r=>sg(r).score));
- return top+`<section><div class="big">${fmt(sum(p))}</div><small>Strokes gained per 18 against a PGA Tour baseline</small>${table(["Holes","To par per 18","Fairways","Putts per 18"],[[n,fmt((score-par)/n*18),pct(fw.filter(hit).length,fw.length)+"%",(putts.length/n*18).toFixed(1)]])}</section>`+
+ const l5=played().slice(0,5),av=sum(l5.map(toPar18))/l5.length;
+ return top+hc+link("score",`<b>Scoring average, last ${l5.length}: ${(av>0?"+":"")+av.toFixed(1)} to par per 18</b>`)+link("focus","🎯 Where to focus")+link("mental","🧠 Mental game")+link("high","🏆 Career highlights")+link("clubs","🏌️ Clubs")+link("courses","⛳ Courses")+`<section><div class="big">${fmt(sum(p))}</div><small>Strokes gained per 18 against ${hcp===""?"a PGA Tour baseline":(hcp<0?"+"+-hcp:hcp)+" handicap (estimate)"}</small>${table(["Holes","To par per 18","Fairways","Putts per 18"],[[n,fmt((score-par)/n*18),pct(fw.filter(hit).length,fw.length)+"%",(putts.length/n*18).toFixed(1)]])}</section>`+
   [["drive","Driving"],["app","Approach"],["short","Short game"],["putt","Putting"]].map(([k,l],i)=>`<button style="display:block;width:100%;text-align:left;margin:.5rem 0" data-a="sub" data-v="${k}"><b>${l} ${fmt(p[i])}</b> ›</button>`).join("")+chart("Where shots are won and lost",CATS.map((c,i)=>[c,p[i],fmt(p[i])]),1)+trend("Total strokes gained per 18",list,r=>sum(sg(r).t)/r.holes.length*18)+`<button data-a="stats">Clubs and full stats</button>`+restore}
 let tees={},ptee="",placing=null,note="";
 try{tees=JSON.parse(localStorage.getItem("sgtees"))||{}}catch(e){}
@@ -225,6 +270,7 @@ function initMap(){if(map||!window.L)return;map=L.map("map",{maxZoom:22,zoomCont
  navigator.geolocation.watchPosition(q=>{const first=!me;me={ll:[q.coords.latitude,q.coords.longitude],acc:q.coords.accuracy};
   if(first&&cur&&!lined&&!editing())map.setView(me.ll,18);if(meDot)meDot.setLatLng(me.ll);else meDot=L.circleMarker(me.ll,{radius:7,color:"#fff",fillColor:"#2b7fff",fillOpacity:1,interactive:false}).addTo(map);
   weather();showYards();
+  if(cur&&!editRound&&idx===null&&hole.shots.length&&me.acc<=20){const i=cur.holes.length+1,h=i<size()&&info(i),t=h&&tees[h.loop+h.n],q=t&&(t[cur.tee]||t.Yellow||t.White);if(q&&Math.hypot(...YD(me.ll,q))<20){go(i);return}}
   const live=cur&&!editRound&&cur.draft;if(live&&me.acc<=20){const t=live.trail||(live.trail=[]);if(!t.length||map.distance(t[t.length-1],me.ll)>2){t.push(me.ll);if(++dirty%10==0)save(cur);drawMap()}}},
   ()=>say("Location unavailable. Allow location access."),{enableHighAccuracy:true,maximumAge:1000})}
 let sheet=false,tgt=null,wx=null,wxTried=0,comp=false;
@@ -274,7 +320,7 @@ function play(){const n=isNew()?cur.holes.length+1:idx+1,btn=(a,v,t,on)=>`<butto
  <div class="row">${Object.keys(B).map(l=>btn("lie",l,l,l==lie)).join("")}</div>
   <div class="row">Par ${[3,4,5].map(v=>btn("par",v,v,hole.par==v)).join("")}</div>
  <div class="row"><input id="d" type="number" inputmode="decimal" placeholder="${lie=="green"?"Feet":"Yards"} to hole"><button data-a="add">Add by distance</button></div>
- <div class="row"><button class="go" data-a="holed">${isNew()?"Holed out":"Done editing"}</button></div></section>
+ </section>
  ${cur.holes.length?`<div class="row">Fix a hole ${cur.holes.map((h,i)=>btn("edit",i,i+1,i===idx)).join("")}</div>`:""}
  <button data-a="end">Home</button></div>
  <div id="nav"><button data-a="hole" data-v="${n-2}" aria-label="Previous hole">◀</button><select id="holesel">${Array.from({length:size()},(_,i)=>{const d=info(i);return`<option value="${i}" ${i==n-1?"selected":""}>Hole ${i+1}${d?` · ${d.loop} ${d.n} · par ${d.par}`:""}${i==cur.holes.length?" · playing":i>cur.holes.length?" · preview":""}</option>`}).join("")}</select><button data-a="hole" data-v="${n}" aria-label="Next hole">▶</button></div>
@@ -282,7 +328,7 @@ function play(){const n=isNew()?cur.holes.length+1:idx+1,btn=(a,v,t,on)=>`<butto
  <nav id="bar"><label><b>🏌️</b>${esc((lie=="green"?"Putter":club)||"Club")}<select id="club">${opts(lie=="green"?"Putter":club)}</select></label>
  <label><b>⛳</b>${lie}<select id="lieq">${Object.keys(B).map(l=>`<option ${l==lie?"selected":""}>${l}</option>`).join("")}</select></label>
  ${btn("putting","","<b>🚩</b>Green",panel&&panel.putt)}${btn("mode","aim","<b>🎯</b>Aim",mode=="aim")}
- ${editing()?btn("mode","shot","<b>➕</b>Add",mode=="shot"):`<button class="go" data-a="tag"><b>📍</b>Tag</button>`}${btn("holed","",`<b>✅</b>${isNew()?"Holed":"Done"}`)}${btn("sheet","","<b>⋯</b>Round",sheet)}</nav>
+ ${editing()?btn("mode","shot","<b>➕</b>Add",mode=="shot"):`<button class="go" data-a="tag"><b>📍</b>Tag</button>`}${btn("hole",n,`<b>⏭</b>${n<size()?"Next":"Finish"}`)}${btn("sheet","","<b>⋯</b>Round",sheet)}</nav>
  ${panel?popup():`<div id="chips">${hole.shots.map((s,i)=>`<button data-a="shot" data-v="${i}" aria-label="Edit shot ${i+1}">${i+1}</button>`).join("")}</div>`}`}
 let hist=[],histKey="";
 function track(){if(!editing()){histKey="";return}const k=cur.id+":"+(idx===null?cur.holes.length:idx),x=JSON.stringify([hole.shots,hole.pin||null,hole.par]);
@@ -300,7 +346,9 @@ function orient(e){lined=false;if(!map)return false;if(!e){if(map.setBearing)map
  const mpp=m/(map.getSize().y*.6),z=Math.log2(156543*Math.cos(t[0]*Math.PI/180)/mpp);
  map.setBearing((360-Math.atan2(v[0],v[1])*180/Math.PI)%360);map.setView([(t[0]+g[0])/2,(t[1]+g[1])/2],Math.min(20,z),{animate:false});return lined=true}
 function lastPin(){const i=isNew()?cur.holes.length:idx,h=info(i);if(h&&orient(ends(h.loop,h.n)))return;const p=pinFor(i);if(p&&map)map.setView(p,18)}
-function go(i){if(i<0||i>=size())return;panel=null;keep();tgt=null;aimFor=null;sheet=false;
+function finish(){if(editRound||!cur.draft||!cur.draft.shots.length)return;cur.holes.push(cur.draft);delete cur.draft;save(cur)}
+function go(i){if(i<0)return;panel=null;keep();if(i>cur.holes.length)finish();
+ if(i>=size()){if(cur.holes.length>=size()){view={id:cur.id};cur=hole=null;idx=null;draw()}return}keep();tgt=null;aimFor=null;sheet=false;
  if(i==cur.holes.length){open_();draw();lastPin();return}
  idx=i;if(i<cur.holes.length){hole=cur.holes[i];mode="shot"}else{hole=newHole();hole.par=info(i)?info(i).par:4;const p=greenOf(i)||pinFor(i);if(p)hole.pin=p;mode="measure"}
  draw();lastPin()}
@@ -308,7 +356,7 @@ function greenOf(i){const h=info(i);if(!h)return null;const k=h.loop+h.n,p=plans
 let editRound=false;
 const editing=()=>!!cur&&(editRound||(idx!==null&&idx<cur.holes.length));
 function open_(){panel=null;idx=null;tgt=null;if(cur.holes.length>=size()&&!cur.draft){idx=size()-1;hole=cur.holes[idx];mode="shot";return}hole=cur.draft||(cur.draft=newHole());if(!hole.pin){const g=greenOf(cur.holes.length);if(g)hole.pin=g}lie=hole.shots.length?"fairway":"tee";mode=hole.pin?(editing()?"shot":"measure"):"flag";if(me&&map)map.setView(me.ll,18)}
-$("app").addEventListener("change",e=>{const x=e.target;if(x.id=="ploop"||x.id=="phole"){note="";placing=null;if(x.id=="ploop")pl={l:x.value,n:1};else pl.n=+x.value;draw();return courseView()}if(x.id=="tc"){tc=x.value;return draw()}if(x.id=="ac"){ac=x.value;return draw()}if(x.id=="holesel")return go(+x.value);if(x.id=="club"){club=x.value;return draw()}if(x.id=="lieq"){lie=x.value;return draw()}if(x.id=="range"){range=+x.value;return draw()}
+$("app").addEventListener("change",e=>{const x=e.target;if(x.id=="ploop"||x.id=="phole"){note="";placing=null;if(x.id=="ploop")pl={l:x.value,n:1};else pl.n=+x.value;draw();return courseView()}if(x.id=="tc"){tc=x.value;return draw()}if(x.id=="ac"){ac=x.value;return draw()}if(x.id=="hcp"){hcp=x.value;try{localStorage.setItem("sghcp",hcp)}catch(e){}return draw()}if(x.id=="holesel")return go(+x.value);if(x.id=="club"){club=x.value;return draw()}if(x.id=="lieq"){lie=x.value;return draw()}if(x.id=="range"){range=+x.value;return draw()}
  if(x.id=="restore"){x.files[0].text().then(async t=>{for(const n of JSON.parse(t))if(n.id&&Array.isArray(n.holes)&&!rounds.some(o=>o.id==n.id)){rounds.push(n);await save(n)}draw()}).catch(()=>say("That file couldn’t be read."));return}
  if(e.target.id=="w"){cur.wind=e.target.value;return keep()}const{i,f}=e.target.dataset;if(!f)return;const s=hole.shots[i];
  if(f=="club"){s.club=e.target.value}else if(f=="lie"){s.lie=e.target.value;dist(s)}else if(+e.target.value>0){s.d=+e.target.value;s.manual=1}keep();draw()});
@@ -357,7 +405,7 @@ $("app").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
  if(a=="comp")comp=!comp;
  if(a=="edit"){tgt=null;keep();idx=+v;hole=cur.holes[idx];mode="shot";if(hole.pin&&map)map.setView(hole.pin,19)}
  if(a=="holed"&&hole.shots.length){if(isNew()){cur.holes.push(hole);delete cur.draft}save(cur);if(cur.holes.length>=size()){cur=hole=null;idx=null}else{open_();draw();lastPin();return}}
- if(a=="end"){keep();cur=hole=null;idx=null;screen="menu"}
+ if(a=="end"){keep();if(hole.shots.some(x=>x.lie=="green"))finish();cur=hole=null;idx=null;screen="menu"}
  draw();if(a=="start"||a=="resume")lastPin()});
 
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
