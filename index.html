@@ -129,7 +129,7 @@ function setPlan(p){plans[planKey()]=p;try{localStorage.setItem("sgplan",JSON.st
 const card=(r,btns)=>`<section><b>${esc(r.course)}</b> <small>${esc(r.date.slice(0,10))}, ${sg(r).score} shots, ${r.holes.length} holes${r.wind?", wind "+esc(r.wind.toLowerCase()):""}</small>${btns}</section>`;
 function home(){
  const back=`<button data-a="home">‹ Home</button>`;
- if(screen=="menu")return`<div class="menu"><button class="go" data-a="screen" data-v="play">⛳ Play golf</button><button data-a="screen" data-v="rounds">📋 Rounds</button><button data-a="screen" data-v="stats">📊 View stats</button><button data-a="screen" data-v="preview">🗺️ Preview course</button><small>Version 10</small></div>`;
+ if(screen=="menu")return`<div class="menu"><button class="go" data-a="screen" data-v="play">⛳ Play golf</button><button data-a="screen" data-v="rounds">📋 Rounds</button><button data-a="screen" data-v="stats">📊 View stats</button><button data-a="screen" data-v="preview">🗺️ Preview course</button><small>Version 11</small></div>`;
  if(screen=="preview")return preview();
  if(screen=="rounds"){const l=played();return back+`<h2>Rounds</h2>`+(l.length?l.map(r=>{const x=sg(r),par=r.holes.reduce((n,h)=>n+h.par,0);return`<section><button class="go" style="width:100%;text-align:left" data-a="review" data-id="${r.id}">${esc(r.date.slice(0,10))} · ${esc(r.course)}<br>${x.score} (${fmt(x.score-par).replace(".0","")}) · ${x.n} holes · SG ${fmt(x.t.reduce((a,b)=>a+b))} ›</button></section>`}).join(""):"<p>Rounds appear here after you finish a hole.</p>")}
  const all=rounds.filter(r=>r.holes.length||r.draft).sort((a,b)=>b.date.localeCompare(a.date));
@@ -264,7 +264,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&cur)awake
 function initMap(){if(map||!window.L)return;map=L.map("map",{maxZoom:22,zoomControl:false,doubleClickZoom:false,rotate:true,touchRotate:true,rotateControl:false,zoomSnap:.25}).setView([54,-2],5);
  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:22,maxNativeZoom:18,crossOrigin:true,attribution:"Imagery © Esri and contributors"}).addTo(map);
  layer=L.layerGroup().addTo(map);
- map.on("click",e=>{const ll=xy(e.latlng);if(!cur){if(screen=="preview"){note="";if(placing){setTee(placing,ll);if(placing!="Green")ptee=placing;placing=null;draw()}else{const q=path(planKey(),ptee,true);if(q.length>1){const m=q.slice(1,-1);m[Math.max(0,m.length-1)]=ll;setTee("L",m);draw()}}}return}if(panel&&mode!="flag")return;if(mode=="measure"){tgt=ll}else if(mode=="aim"){if(aimFor!==null&&hole.shots[aimFor])hole.shots[aimFor].aim=ll;else hole.aim=ll;aimFor=null;mode="measure";keep()}else if(mode=="flag"){hole.pin=ll;hole.shots.forEach(dist);mode=panel||editing()?"shot":"measure";keep()}else addAt(ll);draw()});
+ map.on("click",e=>{const ll=xy(e.latlng);if(!cur){if(screen=="preview"){note="";if(placing){setTee(placing,ll);if(placing!="Green")ptee=placing;placing=null;draw()}else{const q=path(planKey(),ptee,true);if(q.length>1){const m=q.slice(1,-1);m[Math.max(0,m.length-1)]=ll;setTee("L",m);draw()}}}return}if(panel&&mode!="flag")return;if(mode=="measure"){tgt=ll;draw();return}else if(mode=="aim"){if(aimFor!==null&&hole.shots[aimFor])hole.shots[aimFor].aim=ll;else hole.aim=ll;aimFor=null;mode="measure";keep()}else if(mode=="flag"){hole.pin=ll;hole.shots.forEach(dist);mode=panel||editing()?"shot":"measure";keep()}else{addAt(!editing()&&me&&Math.hypot(...YD(me.ll,ll))<8?me.ll:ll);if(!editing())mode="measure"}draw()});
  awake();
  if(!navigator.geolocation)return;
  navigator.geolocation.watchPosition(q=>{const first=!me;me={ll:[q.coords.latitude,q.coords.longitude],acc:q.coords.accuracy};
@@ -283,7 +283,7 @@ function line(name,to){const v=YD(me.ll,to),d=Math.hypot(...v);let h=`<div><b cl
   h+=`<div>Plays about <b>${Math.round(plays)} yd</b>. ${head>=0?"Into":"Helping"} ${Math.abs(Math.round(head))} mph${Math.abs(right)>=1?`, across from the ${right>0?"right":"left"} ${Math.abs(Math.round(right))} mph`:""}</div>`}
  return h}
 function showYards(){const el=$("yards");el.style.display=cur?"block":"none";if(!cur)return;
- if(editing()){el.innerHTML="<b>Editing.</b> "+(mode=="shot"?"Tap where each shot was played from. Pick lie and club first.":"Select ➕ Add, then tap the map.");return}
+ if(editing()){el.innerHTML="<b>Editing.</b> "+(mode=="shot"?"Tap where each shot was played from. Pick lie and club first.":"Select ➕ Shot, then tap the map.");return}
  let h=!me?"Waiting for your location…":(hole.pin?line("flag",hole.pin):"<div>Place the flag to see yardage.</div>")+(tgt?line("marked spot",tgt)+(hole.pin?`<small>Spot to flag: ${Math.round(Math.hypot(...YD(tgt,hole.pin)))} yd</small>`:""):"");
  if(me)h+=`<div><small>GPS ±${Math.round(me.acc*1.09361)} yd. ${comp?"Wind adjustment off.":wx?`Wind ${Math.round(wx.mph)} mph, gusts ${Math.round(wx.gust)}, forecast data ${Math.round((Date.now()-wx.at)/60000)} min old (Open-Meteo)`:"No wind data yet."}</small></div>`;
  el.innerHTML=h}
@@ -312,7 +312,7 @@ function setPutts(n){if(!hole.pin)return say("Place the flag first.");
  keep()}
 function openPutting(){if(!hole.pin){mode="flag";say("Tap the map where the flag is.");return draw()}
  panel={putt:1};sheet=false;mode="shot";if(!putts().length)setPutts(2);draw();if(map)map.setView(hole.pin,21)}
-function play(){const n=isNew()?cur.holes.length+1:idx+1,btn=(a,v,t,on)=>`<button data-a="${a}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
+function play(){if(!hole.shots.length)lie="tee";const n=isNew()?cur.holes.length+1:idx+1,btn=(a,v,t,on)=>`<button data-a="${a}" data-v="${v}" aria-pressed="${!!on}">${t}</button>`;
  const h=info(n-1);
  return`<div id="sheet" class="${sheet?"open":""}"><h2>${isNew()?"Hole":"Editing hole"} ${n}${h?`: ${h.loop} ${h.n}`:""}</h2><small>${h?`Par ${h.par}, ${h.yd} yd from the ${cur.tee.toLowerCase()} tee`:""}</small><section>
  <div class="row">Wind <select id="w"><option value="">Not set</option>${WIND.map(w=>`<option ${w==cur.wind?"selected":""}>${w}</option>`).join("")}</select></div>
@@ -324,11 +324,11 @@ function play(){const n=isNew()?cur.holes.length+1:idx+1,btn=(a,v,t,on)=>`<butto
  ${cur.holes.length?`<div class="row">Fix a hole ${cur.holes.map((h,i)=>btn("edit",i,i+1,i===idx)).join("")}</div>`:""}
  <button data-a="end">Home</button></div>
  <div id="nav"><button data-a="hole" data-v="${n-2}" aria-label="Previous hole">◀</button><select id="holesel">${Array.from({length:size()},(_,i)=>{const d=info(i);return`<option value="${i}" ${i==n-1?"selected":""}>Hole ${i+1}${d?` · ${d.loop} ${d.n} · par ${d.par}`:""}${i==cur.holes.length?" · playing":i>cur.holes.length?" · preview":""}</option>`}).join("")}</select><button data-a="hole" data-v="${n}" aria-label="Next hole">▶</button></div>
- <div id="side">${btn("mode","shot","➕ Tap shot",mode=="shot")}${btn("mode","measure","📏 Measure",mode=="measure")}${editing()?btn("undo","","↩️ Undo"):btn("find","","◎ Me")}${btn("line","","⬆️ Line up")}</div>
+ <div id="side">${editing()?btn("undo","","↩️ Undo"):btn("find","","◎ Me")}${btn("line","","⬆️ Line up")}</div>
  <nav id="bar"><label><b>🏌️</b>${esc((lie=="green"?"Putter":club)||"Club")}<select id="club">${opts(lie=="green"?"Putter":club)}</select></label>
  <label><b>⛳</b>${lie}<select id="lieq">${Object.keys(B).map(l=>`<option ${l==lie?"selected":""}>${l}</option>`).join("")}</select></label>
  ${btn("putting","","<b>🚩</b>Green",panel&&panel.putt)}${btn("mode","aim","<b>🎯</b>Aim",mode=="aim")}
- ${editing()?btn("mode","shot","<b>➕</b>Add",mode=="shot"):`<button class="go" data-a="tag"><b>📍</b>Tag</button>`}${btn("hole",n,`<b>⏭</b>${n<size()?"Next":"Finish"}`)}${btn("sheet","","<b>⋯</b>Round",sheet)}</nav>
+ ${btn("mode","shot","<b>➕</b>Shot",mode=="shot")}${btn("hole",n,`<b>⏭</b>${n<size()?"Next":"Finish"}`)}${btn("sheet","","<b>⋯</b>Round",sheet)}</nav>
  ${panel?popup():`<div id="chips">${hole.shots.map((s,i)=>`<button data-a="shot" data-v="${i}" aria-label="Edit shot ${i+1}">${i+1}</button>`).join("")}</div>`}`}
 let hist=[],histKey="";
 function track(){if(!editing()){histKey="";return}const k=cur.id+":"+(idx===null?cur.holes.length:idx),x=JSON.stringify([hole.shots,hole.pin||null,hole.par]);
@@ -384,7 +384,7 @@ $("app").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
  if(a=="start"){editRound=false;cur={id:"r"+Date.now(),date:new Date().toISOString(),course:$("loops").value.replace(","," + "),loops:$("loops").value.split(","),tee:$("tee").value,wind:$("wind").value,holes:[]};rounds.push(cur);open_()}
  if(a=="resume"){view=null;editRound=v=="edit";cur=rounds.find(r=>r.id==id);open_()}
  if(a=="del"){if(armed==id){rounds=rounds.filter(r=>r.id!=id);armed=null;view=null;col?col.doc(id).delete().catch(()=>say("Couldn’t delete")):local(rounds)}else armed=id}
- if(a=="mode"){mode=v;aimFor=null}
+ if(a=="mode"){mode=v=="shot"&&mode=="shot"&&!editing()?"measure":v;if(mode=="shot"&&!editing())say("Tap where you played from. Tap the blue dot to use your position.");aimFor=null}
  if(a=="aim"){aimFor=+v;mode="aim";say("Tap the map where you were aiming.")}
  if(a=="stats"||a=="review"){view=a=="stats"?{}:{id};draw();return scrollTo(0,0)}
  if(a=="back")view=null;
